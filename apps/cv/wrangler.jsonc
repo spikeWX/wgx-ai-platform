@@ -1,0 +1,10 @@
+{
+  "name": "wgx-ai-cv",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "."
+  },
+  "routes": [
+    { "pattern": "cv.wgx-ai.com", "custom_domain": true }
+  ]
+}

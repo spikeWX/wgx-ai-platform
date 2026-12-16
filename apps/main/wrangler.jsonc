@@ -1,0 +1,11 @@
+{
+  "name": "wgx-ai-main",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": "./dist"
+  },
+  "routes": [
+    { "pattern": "wgx-ai.com/*", "zone_name": "wgx-ai.com" },
+    { "pattern": "www.wgx-ai.com", "custom_domain": true }
+  ]
+}
