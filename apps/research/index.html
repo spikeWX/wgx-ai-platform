@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>WGX.AI Research | 论文笔记与科研主页</title>
+  <meta name="description" content="吴官现 (Spike Wu) 科研成果与在研课题主页：PPG 房颤筛查可信拒识、Agentic-Cyber-Deception 与工程智能。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #0369a1;
+      --accent-text: #ffffff;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color-scheme: light dark;
+      accent-color: var(--accent);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1117;
+        --surface: #111821;
+        --text: #e6edf3;
+        --muted: #94a3b8;
+        --border: #1e293b;
+        --accent: #38bdf8;
+        --accent-text: #082f49;
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(#f8fafc, #0b1117);
+        --surface: light-dark(#ffffff, #111821);
+        --text: light-dark(#0f172a, #e6edf3);
+        --muted: light-dark(#475569, #94a3b8);
+        --border: light-dark(#e2e8f0, #1e293b);
+        --accent: light-dark(#0369a1, #38bdf8);
+        --accent-text: light-dark(#ffffff, #082f49);
+        scrollbar-color: var(--muted) var(--bg);
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.65; }
+    body { margin: 0; min-block-size: 100dvb; display: grid; grid-template-rows: auto 1fr auto; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .skip-link { position: fixed; inset-block-start: -100%; inset-inline-start: 1rem; z-index: 100; padding: 0.625rem 1rem; background: var(--accent); color: var(--accent-text); border-radius: 6px; font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+    .skip-link:focus { inset-block-start: 1rem; }
+
+    .site-header { position: sticky; inset-block-start: 0; z-index: 20; background: var(--bg); border-block-end: 1px solid var(--border); }
+    .header-inner { max-inline-size: 64rem; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .header-inner > * { flex-shrink: 0; white-space: nowrap; }
+    .site-logo { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
+    .menu-button { anchor-name: --menu-button; padding: 0.45rem 0.85rem; font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+    .site-menu { position: fixed; inset: auto; inset-block-start: 4rem; inset-block-start: anchor(--menu-button bottom); inset-inline-end: 1.5rem; inline-size: min(82dvw, 18rem); margin: 0.5rem 0 0; padding: 0.5rem; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+    .site-menu a { display: block; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.875rem; font-weight: 500; color: var(--muted); text-decoration: none; }
+    .site-menu a[aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+    .site-header.is-wide .menu-button { display: none; }
+    .site-header.is-wide .site-menu { position: static; display: flex; align-items: center; gap: 0.25rem; inline-size: auto; margin: 0; padding: 0; border: 0; background: transparent; }
+
+    .page-main { max-inline-size: 64rem; inline-size: 100%; margin-inline: auto; padding: 3rem 1.5rem 4rem; }
+    .masthead { padding-block-end: 2rem; border-block-end: 1px solid var(--border); }
+    .masthead h1 { margin: 0 0 0.75rem; font-size: clamp(1.875rem, 4vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.15; }
+    .masthead p { margin: 0; max-inline-size: 65ch; color: var(--muted); }
+
+    .paper-section { padding-block: 2.25rem; border-block-end: 1px solid var(--border); }
+    .paper-section:last-child { border-block-end: 0; }
+    .paper-section h2 { margin: 0 0 0.5rem; font-size: 1.375rem; letter-spacing: -0.02em; }
+    .paper-meta { margin: 0 0 1rem; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .paper-section p { max-inline-size: 65ch; margin: 0 0 1rem; }
+    .action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-block: 1rem; }
+    .copy-btn { padding: 0.5rem 0.9rem; font: inherit; font-size: 0.875rem; font-weight: 600; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px; cursor: pointer; }
+    .copy-status { font-size: 0.875rem; color: var(--muted); }
+    .link-inline { font-size: 0.875rem; font-weight: 600; color: var(--accent); text-decoration: none; }
+    .link-inline:hover { text-decoration: underline; }
+    pre { font-family: var(--font-mono); font-size: 0.875rem; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; max-inline-size: 65ch; }
+
+    .site-footer { border-block-start: 1px solid var(--border); padding: 1.5rem; font-size: 0.875rem; color: var(--muted); }
+    .footer-inner { max-inline-size: 64rem; margin-inline: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+    .footer-inner a { color: var(--text); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">跳至研究列表</a>
+  <header class="site-header" id="site-header">
+    <div class="header-inner" id="header-inner">
+      <a class="site-logo" href="https://wgx-ai.com">WGX.AI</a>
+      <nav aria-label="Primary">
+        <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">菜单</button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="https://wgx-ai.com">主页与博客</a></li>
+          <li><a href="https://docs.wgx-ai.com">技术文档</a></li>
+          <li><a href="https://research.wgx-ai.com" aria-current="page">科研成果</a></li>
+          <li><a href="https://lab.wgx-ai.com">Agent 实验室</a></li>
+          <li><a href="https://cv.wgx-ai.com">个人简历</a></li>
+          <li><a href="https://status.wgx-ai.com">服务状态</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-main" tabindex="-1">
+    <section class="masthead">
+      <h1>WGX.AI 科研与论文主页</h1>
+      <p>记录可信智能体系统、动态网络安全欺骗防御以及生理信号分析领域的在研课题与技术手稿。所有项目均如实标注当前所处阶段。</p>
+    </section>
+
+    <section class="paper-section">
+      <h2>ECG-Referenced Peak Substitution and Abstention for PPG Screening</h2>
+      <p class="paper-meta">状态：研究手稿整理阶段（v13 内部定稿版） · 方向：生物医学信号处理与可信拒识</p>
+      <p>针对可穿戴光电容积脉搏波（PPG）在运动伪影和低信噪比窗口下易产生误报的问题，研究在参考心电（ECG）峰值替换框架下引入可控拒识（Abstention）策略，避免在不可靠片段上强行输出确定性分类。</p>
+      <div class="action-row">
+        <button type="button" class="copy-btn" data-copy-target="bib-ppg">复制 BibTeX 引用</button>
+        <a class="link-inline" href="https://wgx-ai.com/blog/ppg-ecg-peak-substitution-abstention">阅读原理笔记</a>
+        <span class="copy-status" aria-live="polite" id="status-bib-ppg"></span>
+      </div>
+      <pre id="bib-ppg" tabindex="0" role="region" aria-label="PPG 研究引用格式"><code>@unpublished{wu2026ppg_abstention,
+  author = {Wu, Guanxian},
+  title  = {ECG-Referenced Peak Substitution and Abstention},
+  note   = {Working manuscript v13, WGX.AI Research},
+  year   = {2026}
+}</code></pre>
+    </section>
+
+    <section class="paper-section">
+      <h2>Agentic-Cyber-Deception: Evidence-Guided and Risk-Aware Dynamic Cyber Deception</h2>
+      <p class="paper-meta">状态：科研立项与文献调研阶段 · 单位：中南民族大学 · 指导教师：王俊</p>
+      <p>聚焦部分可观测网络环境中的可信智能体主动防御问题，探索如何在状态观测成本、误导收益与业务风险之间建立动态权衡机制。当前处于学术界与产业界调研及预实验设计阶段，尚未开展正式实验定论。</p>
+      <div class="action-row">
+        <button type="button" class="copy-btn" data-copy-target="bib-acd">复制立项引用模板</button>
+        <a class="link-inline" href="https://github.com/spikeWX" rel="noopener noreferrer">GitHub 主页</a>
+        <span class="copy-status" aria-live="polite" id="status-bib-acd"></span>
+      </div>
+      <pre id="bib-acd" tabindex="0" role="region" aria-label="Agentic Cyber Deception 引用模板"><code>@misc{wu2026agentic_deception,
+  author       = {Wu, Guanxian and Wang, Jun},
+  title        = {Evidence-Guided and Risk-Aware Dynamic Cyber Deception},
+  howpublished = {Pre-research Proposal, South-Central Minzu University},
+  year         = {2026}
+}</code></pre>
+    </section>
+
+    <section class="paper-section">
+      <h2>工程智能应用实践：FTTx ODN 规范审查与多智能体架构</h2>
+      <p class="paper-meta">状态：工程系统交付阶段 · 方向：工业领域 LLM 回退与可控生成</p>
+      <p>围绕弱网/离线工程环境中的大模型落地约束，实践了云端 API、本地推理与确定性规则引擎的三级智能回退链路，并通过结构化 Schema 限制产出合规施工交付文件。</p>
+      <div class="action-row">
+        <a class="link-inline" href="https://docs.wgx-ai.com/projects/fttx-odn">查看工程架构文档</a>
+        <a class="link-inline" href="https://lab.wgx-ai.com">在实验室体验路由模拟</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>WGX.AI Research · research.wgx-ai.com</span>
+      <span>学术交流邮箱：<a href="mailto:research@wgx-ai.com">research@wgx-ai.com</a></span>
+    </div>
+  </footer>
+
+  <script>
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const targetId = btn.getAttribute('data-copy-target');
+        const pre = targetId ? document.getElementById(targetId) : null;
+        const status = targetId ? document.getElementById('status-' + targetId) : null;
+        if (!pre) return;
+        try {
+          await navigator.clipboard.writeText(pre.innerText.trim());
+          if (status) status.textContent = '已复制 BibTeX';
+        } catch {
+          if (status) status.textContent = '复制失败，请手动选中文本复制';
+        }
+      });
+    });
+    const header = document.getElementById('site-header');
+    const inner = document.getElementById('header-inner');
+    const menu = document.getElementById('site-menu');
+    if (header && inner && menu) {
+      let lastWidth = 0;
+      const syncNav = () => {
+        header.classList.add('is-wide');
+        menu.removeAttribute('popover');
+        if (inner.scrollWidth > inner.clientWidth) {
+          header.classList.remove('is-wide');
+          menu.setAttribute('popover', 'auto');
+        }
+      };
+      new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? inner.clientWidth;
+        if (header.classList.contains('is-wide') || w > lastWidth) syncNav();
+        lastWidth = w;
+      }).observe(header);
+      syncNav();
+    }
+  </script>
+</body>
+</html>

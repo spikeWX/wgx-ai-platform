@@ -1,0 +1,111 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentPath?: string;
+  loadKatex?: boolean;
+}
+
+const {
+  title,
+  description = 'WGX.AI: Spike Wu (吴官现) AI Agent Systems, Trustworthy Cyber Defense & Biomedical Signal Research.',
+  currentPath = '/',
+  loadKatex = false,
+} = Astro.props;
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  {loadKatex && (
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  )}
+</head>
+<body>
+  <a href="#main-content" class="skip-link">跳至正文</a>
+  <header class="site-header" id="site-header">
+    <div class="header-inner" id="header-inner">
+      <a class="site-logo" href="/">WGX.AI</a>
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <span>菜单</span>
+        </button>
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="/" aria-current={currentPath === '/' ? 'page' : undefined}>主页与博客</a></li>
+          <li><a href="https://docs.wgx-ai.com">技术文档</a></li>
+          <li><a href="https://research.wgx-ai.com">科研成果</a></li>
+          <li><a href="https://lab.wgx-ai.com">Agent 实验室</a></li>
+          <li><a href="https://cv.wgx-ai.com">个人简历</a></li>
+          <li><a href="https://status.wgx-ai.com">服务状态</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="page-main" tabindex="-1">
+    <slot />
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>WGX.AI · 吴官现 (Spike Wu) · 中南民族大学 网络工程</span>
+      <span>
+        <a href="mailto:spike@wgx-ai.com">spike@wgx-ai.com</a>
+        {' · '}
+        <a href="https://github.com/spikeWX" rel="noopener noreferrer">GitHub @spikeWX</a>
+        {' · '}
+        <a href="https://api.wgx-ai.com">API</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    const header = document.getElementById('site-header');
+    const inner = document.getElementById('header-inner');
+    const menu = document.getElementById('site-menu');
+    if (header && inner && menu) {
+      let lastWidth = 0;
+      const syncNav = () => {
+        const wasOpen = !header.classList.contains('is-wide') && menu.matches(':popover-open');
+        header.classList.add('is-measuring');
+        header.classList.add('is-wide');
+        menu.removeAttribute('popover');
+        const fits = inner.scrollWidth <= inner.clientWidth;
+        if (!fits) {
+          header.classList.remove('is-wide');
+          menu.setAttribute('popover', 'auto');
+          if (wasOpen && typeof menu.showPopover === 'function') {
+            menu.showPopover();
+          }
+        }
+        requestAnimationFrame(() => header.classList.remove('is-measuring'));
+      };
+      const ro = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? inner.clientWidth;
+        if (header.classList.contains('is-wide') || w > lastWidth) {
+          syncNav();
+        }
+        lastWidth = w;
+      });
+      ro.observe(header);
+      ro.observe(menu);
+      syncNav();
+    }
+  </script>
+</body>
+</html>

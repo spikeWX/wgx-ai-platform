@@ -1,0 +1,10 @@
+name = "wgx-edge"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "api.wgx-ai.com/*", zone_name = "wgx-ai.com" },
+  { pattern = "lab.wgx-ai.com/*", zone_name = "wgx-ai.com" },
+  { pattern = "status.wgx-ai.com/*", zone_name = "wgx-ai.com" }
+]

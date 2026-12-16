@@ -1,0 +1,93 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const posts = [
+  {
+    date: '2026-12-16',
+    href: '/blog/deepsearch-orchestrator-workers',
+    title: 'DeepSearch Agents 中的 YAML 声明式编排与并发会话隔离',
+    summary: '如何用声明式 Agent 描述替代硬编码调度，结合 PEP 567 ContextVar 与 ToolMonitor 解决 FastAPI 多用户串扰与长任务可观测性。',
+  },
+  {
+    date: '2026-12-12',
+    href: '/blog/resilient-three-tier-llm-routing',
+    title: 'FTTx ODN 自动化设计系统的三级智能回退架构',
+    summary: 'DeepSeek 云端 API → Ollama 本地推理 → JSON 规则引擎离线兜底的工程实践，以及 Schema 约束下的可控工程产出。',
+  },
+  {
+    date: '2026-12-10',
+    href: '/blog/ppg-ecg-peak-substitution-abstention',
+    title: 'PPG 房颤筛查中的参考峰值替换与可信拒识笔记',
+    summary: '整理面向低信噪比光电容积脉搏波信号的峰值修正与不确定性拒识（Abstention）研究笔记。',
+  },
+];
+
+const portals = [
+  {
+    title: '技术文档 (docs.wgx-ai.com)',
+    href: 'https://docs.wgx-ai.com',
+    desc: 'DeepSearch Agents、FTTx ODN 管线设计系统及 WGX.AI 域名与隧道基础设施文档。',
+  },
+  {
+    title: '科研与论文 (research.wgx-ai.com)',
+    href: 'https://research.wgx-ai.com',
+    desc: 'PPG 房颤筛查研究稿件记录与 Agentic-Cyber-Deception 动态欺骗防御科研立项文档。',
+  },
+  {
+    title: 'Agent 实验室 (lab.wgx-ai.com)',
+    href: 'https://lab.wgx-ai.com',
+    desc: '交互式 YAML 多智能体路由模拟器与三级模型回退策略演练台，直连边缘 API。',
+  },
+  {
+    title: '个人简历 (cv.wgx-ai.com)',
+    href: 'https://cv.wgx-ai.com',
+    desc: '吴官现（Spike Wu）工程技能栈、全栈 AI Agent 项目经历与教育背景可打印简历页。',
+  },
+  {
+    title: '边缘 API (api.wgx-ai.com)',
+    href: 'https://api.wgx-ai.com',
+    desc: '基于 Cloudflare Workers 提供的零服务器 JSON 接口与 YAML Manifest 校验端点。',
+  },
+  {
+    title: '服务状态 (status.wgx-ai.com)',
+    href: 'https://status.wgx-ai.com',
+    desc: '实时探测 WGX.AI 全部主站、子站与边缘 API 响应延迟及 HTTP 状态。',
+  },
+];
+---
+<BaseLayout title="WGX.AI | 吴官现 (Spike Wu) 个人主页与技术博客" currentPath="/">
+  <section class="masthead">
+    <h1>WGX.AI: 可信智能体与全栈工程实验场</h1>
+    <p>
+      我是吴官现（Spike Wu），中南民族大学网络工程本科在读。聚焦多智能体编排（DeepAgents / LangGraph）、高可靠后端工程（FastAPI / asyncio）及可信人工智能安全与医学信号分析。
+    </p>
+    <a class="primary-action" href="https://cv.wgx-ai.com">查看工程简历</a>
+  </section>
+
+  <section class="section-block">
+    <h2>技术文章与工程笔记</h2>
+    <ul class="post-list">
+      {posts.map((post) => (
+        <li class="post-item">
+          <time class="post-date" datetime={post.date}>{post.date}</time>
+          <div>
+            <h3 class="post-title"><a href={post.href}>{post.title}</a></h3>
+            <p class="post-summary">{post.summary}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section-block">
+    <h2>基础设施与站点矩阵</h2>
+    <ul class="portal-grid">
+      {portals.map((item) => (
+        <li class="portal-item">
+          <h3><a href={item.href}>{item.title}</a></h3>
+          <p>{item.desc}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+</BaseLayout>

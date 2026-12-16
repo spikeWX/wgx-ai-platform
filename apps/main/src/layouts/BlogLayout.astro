@@ -1,0 +1,21 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  frontmatter: {
+    title: string;
+    date: string;
+    description: string;
+    math?: boolean;
+  };
+}
+
+const { frontmatter } = Astro.props;
+---
+<BaseLayout title={`${frontmatter.title} | WGX.AI`} description={frontmatter.description} currentPath="/blog" loadKatex={frontmatter.math}>
+  <article class="prose">
+    <p class="post-date"><time datetime={frontmatter.date}>{frontmatter.date}</time></p>
+    <h1>{frontmatter.title}</h1>
+    <slot />
+  </article>
+</BaseLayout>

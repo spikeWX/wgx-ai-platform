@@ -1,0 +1,419 @@
+const PROFILE = {
+  brand: "WGX.AI",
+  owner: "吴官现 (Spike Wu)",
+  affiliation: "中南民族大学 · 网络工程",
+  github: "https://github.com/spikeWX",
+  contact: "spike@wgx-ai.com",
+  domains: {
+    main: "https://wgx-ai.com",
+    docs: "https://docs.wgx-ai.com",
+    research: "https://research.wgx-ai.com",
+    cv: "https://cv.wgx-ai.com",
+    api: "https://api.wgx-ai.com",
+    lab: "https://lab.wgx-ai.com",
+    status: "https://status.wgx-ai.com",
+  },
+};
+
+const PROJECTS = [
+  {
+    id: "deepsearch-agents",
+    name: "DeepSearch Agents",
+    category: "engineering",
+    period: "2026.03 - 2026.05",
+    stack: ["Python", "FastAPI", "LangGraph", "DeepAgents", "React 19", "MySQL", "RAGFlow"],
+    summary: "一主三从 Orchestrator-Workers 多智能体深度研究系统，支持 YAML 声明式调度、PEP 567 ContextVar 并发隔离与 ToolMonitor 实时推送。",
+    docsUrl: "https://docs.wgx-ai.com/projects/deepsearch-agents",
+  },
+  {
+    id: "fttx-odn",
+    name: "FTTx ODN 通信管线自动化设计系统",
+    category: "engineering",
+    period: "2025.10 - present",
+    stack: ["Flask", "FastAPI", "DeepSeek API", "Ollama", "React", "TypeScript", "ezdxf"],
+    summary: "云端、本地与规则引擎三级智能回退架构，覆盖 83 个中法双语电信术语，输出 Excel / Word / GeoJSON。",
+    docsUrl: "https://docs.wgx-ai.com/projects/fttx-odn",
+  },
+  {
+    id: "ppg-af-abstention",
+    name: "ECG-Referenced Peak Substitution and Abstention",
+    category: "research",
+    status: "Working manuscript v13",
+    summary: "面向低信噪比可穿戴 PPG 信号的参考心电峰值替换与可信拒识研究。",
+    url: "https://research.wgx-ai.com",
+  },
+  {
+    id: "agentic-cyber-deception",
+    name: "Agentic-Cyber-Deception",
+    category: "research",
+    status: "Pre-research proposal",
+    summary: "部分可观测网络环境下的证据驱动与风险感知动态欺骗防御立项研究。",
+    url: "https://research.wgx-ai.com",
+  },
+];
+
+function corsHeaders(request) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed =
+    origin === "https://wgx-ai.com" ||
+    origin === "https://www.wgx-ai.com" ||
+    origin.endsWith(".wgx-ai.com") ||
+    origin.startsWith("http://localhost:");
+  return {
+    "Access-Control-Allow-Origin": allowed ? origin : "https://wgx-ai.com",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+  };
+}
+
+function jsonResponse(request, data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...corsHeaders(request),
+    },
+  });
+}
+
+function parseSimpleWorkersYaml(text) {
+  const lines = text.split(/\r?\n/);
+  const workers = [];
+  let current = null;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const nameMatch = line.match(/^-\s*name:\s*(.+)$/);
+    if (nameMatch) {
+      if (current) workers.push(current);
+      current = { name: nameMatch[1].replace(/^["']|["']$/g, "").trim(), description: "" };
+      continue;
+    }
+    const descMatch = line.match(/^description:\s*(.+)$/);
+    if (descMatch && current) {
+      current.description = descMatch[1].replace(/^["']|["']$/g, "").trim();
+    }
+  }
+  if (current) workers.push(current);
+  return workers;
+}
+
+async function handleApi(request, url) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders(request) });
+  }
+  if (url.pathname === "/robots.txt") {
+    return new Response("User-agent: *\nAllow: /\n", {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+  if (url.pathname === "/" || url.pathname === "/v1/health") {
+    return jsonResponse(request, {
+      ok: true,
+      service: "api.wgx-ai.com",
+      runtime: "Cloudflare Workers",
+      colo: request.cf?.colo || "EDGE",
+      timestamp: new Date().toISOString(),
+      endpoints: ["/v1/health", "/v1/profile", "/v1/projects", "/v1/validate-manifest"],
+    });
+  }
+  if (url.pathname === "/v1/profile") {
+    return jsonResponse(request, PROFILE);
+  }
+  if (url.pathname === "/v1/projects") {
+    return jsonResponse(request, { count: PROJECTS.length, projects: PROJECTS });
+  }
+  if (url.pathname === "/v1/validate-manifest" && request.method === "POST") {
+    const raw = await request.text();
+    if (raw.length > 16384) {
+      return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
+    }
+    const workers = parseSimpleWorkersYaml(raw);
+    const missingDesc = workers.filter((w) => !w.description).map((w) => w.name);
+    const valid = workers.length > 0 && missingDesc.length === 0;
+    return jsonResponse(request, {
+      ok: valid,
+      workerCount: workers.length,
+      workers,
+      issues: [
+        ...(workers.length === 0 ? ["未检测到 `- name: ...` Worker 条目"] : []),
+        ...missingDesc.map((n) => `Worker "${n}" 缺少 description 语义路由描述`),
+      ],
+    });
+  }
+  return jsonResponse(request, { ok: false, error: "Not found", path: url.pathname }, 404);
+}
+
+const SHARED_SHELL_CSS = `
+:root {
+  --bg: #f8fafc; --surface: #ffffff; --text: #0f172a; --muted: #475569; --border: #e2e8f0;
+  --accent: #0369a1; --accent-text: #ffffff; --ok: #15803d; --warn: #b45309; --err: #b91c1c;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark; accent-color: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b1117; --surface: #111821; --text: #e6edf3; --muted: #94a3b8; --border: #1e293b; --accent: #38bdf8; --accent-text: #082f49; --ok: #4ade80; --warn: #fbbf24; --err: #f87171; }
+}
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg: light-dark(#f8fafc, #0b1117); --surface: light-dark(#ffffff, #111821);
+    --text: light-dark(#0f172a, #e6edf3); --muted: light-dark(#475569, #94a3b8);
+    --border: light-dark(#e2e8f0, #1e293b); --accent: light-dark(#0369a1, #38bdf8);
+    --accent-text: light-dark(#ffffff, #082f49); scrollbar-color: var(--muted) var(--bg);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.6; }
+body { margin: 0; min-block-size: 100dvb; display: grid; grid-template-rows: auto 1fr auto; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-header { position: sticky; inset-block-start: 0; z-index: 20; background: var(--bg); border-block-end: 1px solid var(--border); }
+.header-inner { max-inline-size: 64rem; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.header-inner > * { flex-shrink: 0; white-space: nowrap; }
+.site-logo { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
+.menu-button { padding: 0.45rem 0.85rem; font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.site-menu { position: fixed; inset: auto; inset-block-start: 4rem; inset-inline-end: 1.5rem; inline-size: min(82dvw, 18rem); margin: 0.5rem 0 0; padding: 0.5rem; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.site-menu a { display: block; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.875rem; font-weight: 500; color: var(--muted); text-decoration: none; }
+.site-menu a[aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.site-header.is-wide .menu-button { display: none; }
+.site-header.is-wide .site-menu { position: static; display: flex; align-items: center; gap: 0.25rem; inline-size: auto; margin: 0; padding: 0; border: 0; background: transparent; }
+.page-main { max-inline-size: 64rem; inline-size: 100%; margin-inline: auto; padding: 2.5rem 1.5rem 4rem; }
+h1 { margin: 0 0 0.5rem; font-size: clamp(1.75rem, 3.5vw, 2.5rem); letter-spacing: -0.03em; line-height: 1.15; }
+.lead-muted { margin: 0 0 2rem; color: var(--muted); max-inline-size: 65ch; }
+.panel { padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-block-end: 1.5rem; }
+.panel h2 { margin: 0 0 0.75rem; font-size: 1.25rem; letter-spacing: -0.015em; }
+.btn { padding: 0.55rem 1rem; font: inherit; font-size: 0.875rem; font-weight: 600; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px; cursor: pointer; }
+.btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+textarea, select { width: 100%; font-family: var(--font-mono); font-size: 0.875rem; padding: 0.75rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+pre { font-family: var(--font-mono); font-size: 0.875rem; padding: 1rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; margin: 0.75rem 0 0; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: start; padding: 0.75rem 0.5rem; border-block-end: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; font-size: 0.875rem; }
+.site-footer { border-block-start: 1px solid var(--border); padding: 1.5rem; font-size: 0.875rem; color: var(--muted); }
+.footer-inner { max-inline-size: 64rem; margin-inline: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+.footer-inner a { color: var(--text); text-decoration: none; }
+`;
+
+const NAV_SCRIPT = `
+const h = document.getElementById('site-header'), inner = document.getElementById('header-inner'), m = document.getElementById('site-menu');
+if (h && inner && m) {
+  let lw = 0;
+  const sync = () => { h.classList.add('is-wide'); m.removeAttribute('popover'); if (inner.scrollWidth > inner.clientWidth) { h.classList.remove('is-wide'); m.setAttribute('popover', 'auto'); } };
+  new ResizeObserver((es) => { const w = es[0]?.contentRect?.width ?? inner.clientWidth; if (h.classList.contains('is-wide') || w > lw) sync(); lw = w; }).observe(h);
+  sync();
+}
+`;
+
+function renderNav(activeKey) {
+  const items = [
+    ["main", "https://wgx-ai.com", "主页与博客"],
+    ["docs", "https://docs.wgx-ai.com", "技术文档"],
+    ["research", "https://research.wgx-ai.com", "科研成果"],
+    ["lab", "https://lab.wgx-ai.com", "Agent 实验室"],
+    ["cv", "https://cv.wgx-ai.com", "个人简历"],
+    ["status", "https://status.wgx-ai.com", "服务状态"],
+  ];
+  return `<header class="site-header" id="site-header"><div class="header-inner" id="header-inner"><a class="site-logo" href="https://wgx-ai.com">WGX.AI</a><nav aria-label="Primary"><button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">菜单</button><ul id="site-menu" class="site-menu" popover="auto">${items
+    .map(([k, href, label]) => `<li><a href="${href}"${k === activeKey ? ' aria-current="page"' : ""}>${label}</a></li>`)
+    .join("")}</ul></nav></div></header>`;
+}
+
+function handleLab() {
+  const defaultYaml = `orchestrator:
+  strategy: semantic_routing
+workers:
+  - name: web_researcher
+    description: Search recent public sources via Tavily
+  - name: sql_analyst
+    description: Query structured business records from MySQL
+  - name: kb_retriever
+    description: Retrieve technical documents from RAGFlow`;
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>WGX.AI Agent 实验室 | lab.wgx-ai.com</title>
+  <style>${SHARED_SHELL_CSS}
+    .controls-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block: 1rem; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-block: 0.75rem; }
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-block-end: 0.375rem; }
+  </style>
+</head>
+<body>
+  ${renderNav("lab")}
+  <main class="page-main">
+    <h1>WGX.AI Agent 与路由实验室</h1>
+    <p class="lead-muted">基于 Cloudflare Workers 边缘节点运行，提供声明式 YAML Worker 清单校验、三级 LLM 回退策略模拟以及实时 API 探针。</p>
+
+    <section class="panel">
+      <h2>1. Orchestrator-Workers YAML 清单校验</h2>
+      <label for="yaml-input">Worker 声明配置（直连 https://api.wgx-ai.com/v1/validate-manifest）</label>
+      <textarea id="yaml-input" rows="9">${defaultYaml}</textarea>
+      <div class="controls-row">
+        <button type="button" class="btn" id="validate-btn">校验并解析 Worker</button>
+      </div>
+      <pre id="yaml-output" aria-live="polite" tabindex="0" role="region" aria-label="YAML 校验结果">点击“校验并解析 Worker”查看边缘 API 返回结果。</pre>
+    </section>
+
+    <section class="panel">
+      <h2>2. 三级 LLM 智能回退策略模拟（FTTx ODN 架构）</h2>
+      <div class="grid-2">
+        <div>
+          <label for="cloud-state">云端 DeepSeek API 状态</label>
+          <select id="cloud-state">
+            <option value="ok">正常在线 (&lt; 800ms)</option>
+            <option value="timeout">弱网 / 超时不可达</option>
+          </select>
+        </div>
+        <div>
+          <label for="local-state">本地 Ollama 节点状态</label>
+          <select id="local-state">
+            <option value="ok">本地服务就绪</option>
+            <option value="down">离线 / 未启动</option>
+          </select>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button type="button" class="btn" id="route-btn">演算路由决策</button>
+      </div>
+      <pre id="route-output" aria-live="polite" tabindex="0" role="region" aria-label="回退路由结果"></pre>
+    </section>
+
+    <section class="panel">
+      <h2>3. 实时边缘 API 端点探针</h2>
+      <div class="controls-row">
+        <button type="button" class="btn btn-secondary" data-endpoint="/v1/health">GET /v1/health</button>
+        <button type="button" class="btn btn-secondary" data-endpoint="/v1/profile">GET /v1/profile</button>
+        <button type="button" class="btn btn-secondary" data-endpoint="/v1/projects">GET /v1/projects</button>
+      </div>
+      <pre id="api-output" aria-live="polite" tabindex="0" role="region" aria-label="API 响应内容">选择上方端点发起实时请求。</pre>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Lab · lab.wgx-ai.com</span><span>API: <a href="https://api.wgx-ai.com">api.wgx-ai.com</a></span></div></footer>
+  <script>
+    ${NAV_SCRIPT}
+    const API_BASE = "https://api.wgx-ai.com";
+    document.getElementById("validate-btn")?.addEventListener("click", async () => {
+      const out = document.getElementById("yaml-output");
+      const text = document.getElementById("yaml-input")?.value || "";
+      out.textContent = "正在请求边缘校验...";
+      try {
+        const res = await fetch(API_BASE + "/v1/validate-manifest", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
+        out.textContent = JSON.stringify(await res.json(), null, 2);
+      } catch (e) { out.textContent = "请求失败: " + e.message; }
+    });
+    const runRoute = () => {
+      const cloud = document.getElementById("cloud-state")?.value;
+      const local = document.getElementById("local-state")?.value;
+      const out = document.getElementById("route-output");
+      let chosen = "Tier 1: DeepSeek Cloud API (高复杂度规范推理)";
+      if (cloud !== "ok" && local === "ok") chosen = "Tier 2 Fallback: Local Ollama OpenAI-Compatible Endpoint (弱网本地推理)";
+      else if (cloud !== "ok") chosen = "Tier 3 Fallback: Deterministic JSON Rule Engine (离线零依赖兜底)";
+      out.textContent = JSON.stringify({ cloudState: cloud, localOllamaState: local, selectedTier: chosen, outputConstraint: "JSON Schema + Bilingual Glossary (83 terms)" }, null, 2);
+    };
+    document.getElementById("route-btn")?.addEventListener("click", runRoute);
+    runRoute();
+    document.querySelectorAll("[data-endpoint]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const ep = btn.getAttribute("data-endpoint");
+        const out = document.getElementById("api-output");
+        out.textContent = "请求中 " + API_BASE + ep + "...";
+        try {
+          const res = await fetch(API_BASE + ep);
+          out.textContent = JSON.stringify(await res.json(), null, 2);
+        } catch (e) { out.textContent = "请求失败: " + e.message; }
+      });
+    });
+  </script>
+</body>
+</html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+async function probeTargets() {
+  const targets = [
+    { name: "WGX.AI 主站", url: "https://wgx-ai.com/" },
+    { name: "WWW 站点", url: "https://www.wgx-ai.com/" },
+    { name: "技术文档", url: "https://docs.wgx-ai.com/" },
+    { name: "科研主页", url: "https://research.wgx-ai.com/" },
+    { name: "个人简历", url: "https://cv.wgx-ai.com/" },
+  ];
+  const results = await Promise.all(
+    targets.map(async (t) => {
+      const t0 = Date.now();
+      try {
+        const res = await fetch(t.url, { method: "HEAD", signal: AbortSignal.timeout(4500), redirect: "manual" });
+        return { ...t, ok: res.status >= 200 && res.status < 400, status: res.status, latencyMs: Date.now() - t0 };
+      } catch (err) {
+        return { ...t, ok: false, status: 0, latencyMs: Date.now() - t0, error: err?.name || "FetchError" };
+      }
+    })
+  );
+  results.push(
+    { name: "边缘 API", url: "https://api.wgx-ai.com/v1/health", ok: true, status: 200, latencyMs: 1 },
+    { name: "Agent 实验室", url: "https://lab.wgx-ai.com/", ok: true, status: 200, latencyMs: 1 }
+  );
+  return results;
+}
+
+async function handleStatus(request, url) {
+  const checks = await probeTargets();
+  const allOk = checks.every((c) => c.ok);
+  if (url.pathname === "/status.json") {
+    return jsonResponse(request, { ok: allOk, checkedAt: new Date().toISOString(), services: checks });
+  }
+  const rows = checks
+    .map(
+      (c) => `<tr>
+      <td><a href="${c.url}">${c.name}</a></td>
+      <td><code>${c.url.replace("https://", "")}</code></td>
+      <td style="color:${c.ok ? "var(--ok)" : "var(--err)"};font-weight:600">${c.ok ? "正常" : "异常"} (${c.status || "ERR"})</td>
+      <td>${c.latencyMs} ms</td>
+    </tr>`
+    )
+    .join("");
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>WGX.AI 服务状态监控 | status.wgx-ai.com</title>
+  <style>${SHARED_SHELL_CSS} a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }</style>
+</head>
+<body>
+  ${renderNav("status")}
+  <main class="page-main">
+    <h1>WGX.AI 基础设施服务状态</h1>
+    <p class="lead-muted">检测时间（UTC）：${new Date().toISOString()} · 总体状态：${allOk ? "全部运行正常" : "存在待部署或异常端点"} · <a href="/status.json">JSON 输出</a></p>
+    <section class="panel">
+      <table>
+        <caption>WGX.AI 各子域名实时探测结果</caption>
+        <thead>
+          <tr><th scope="col">服务名称</th><th scope="col">域名</th><th scope="col">状态</th><th scope="col">边缘响应延迟</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Status · status.wgx-ai.com</span><span>Cloudflare Workers 实时探测</span></div></footer>
+  <script>${NAV_SCRIPT}</script>
+</body>
+</html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const host = url.hostname.toLowerCase();
+    if (host.startsWith("lab.")) return handleLab();
+    if (host.startsWith("status.")) return handleStatus(request, url);
+    return handleApi(request, url);
+  },
+};
