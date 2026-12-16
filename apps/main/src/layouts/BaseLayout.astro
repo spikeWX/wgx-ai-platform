@@ -85,7 +85,7 @@ const {
         header.classList.add('is-measuring');
         header.classList.add('is-wide');
         menu.removeAttribute('popover');
-        const fits = inner.scrollWidth <= inner.clientWidth;
+        const fits = inner.scrollWidth <= document.documentElement.clientWidth && inner.scrollWidth <= inner.clientWidth;
         if (!fits) {
           header.classList.remove('is-wide');
           menu.setAttribute('popover', 'auto');
@@ -95,15 +95,9 @@ const {
         }
         requestAnimationFrame(() => header.classList.remove('is-measuring'));
       };
-      const ro = new ResizeObserver((entries) => {
-        const w = entries[0]?.contentRect?.width ?? inner.clientWidth;
-        if (header.classList.contains('is-wide') || w > lastWidth) {
-          syncNav();
-        }
-        lastWidth = w;
-      });
-      ro.observe(header);
-      ro.observe(menu);
+      const ro = new ResizeObserver(() => syncNav());
+      ro.observe(document.documentElement);
+      window.addEventListener('resize', syncNav);
       syncNav();
     }
   </script>

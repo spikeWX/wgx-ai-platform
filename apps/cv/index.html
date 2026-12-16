@@ -52,8 +52,8 @@
     .skip-link { position: fixed; inset-block-start: -100%; inset-inline-start: 1rem; z-index: 100; padding: 0.625rem 1rem; background: var(--accent); color: var(--accent-text); border-radius: 6px; font-size: 0.875rem; font-weight: 600; text-decoration: none; }
     .skip-link:focus { inset-block-start: 1rem; }
 
-    .site-header { position: sticky; inset-block-start: 0; z-index: 20; background: var(--bg); border-block-end: 1px solid var(--border); }
-    .header-inner { max-inline-size: 56rem; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .site-header { position: sticky; inset-block-start: 0; z-index: 20; inline-size: 100%; max-inline-size: 100dvw; background: var(--bg); border-block-end: 1px solid var(--border); }
+    .header-inner { inline-size: 100%; max-inline-size: 56rem; min-inline-size: 0; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
     .header-inner > * { flex-shrink: 0; white-space: nowrap; }
     .site-logo { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
     .menu-button { anchor-name: --menu-button; padding: 0.45rem 0.85rem; font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
@@ -216,16 +216,13 @@
       const syncNav = () => {
         header.classList.add('is-wide');
         menu.removeAttribute('popover');
-        if (inner.scrollWidth > inner.clientWidth) {
+        if (inner.scrollWidth > document.documentElement.clientWidth || inner.scrollWidth > inner.clientWidth) {
           header.classList.remove('is-wide');
           menu.setAttribute('popover', 'auto');
         }
       };
-      new ResizeObserver((entries) => {
-        const w = entries[0]?.contentRect?.width ?? inner.clientWidth;
-        if (header.classList.contains('is-wide') || w > lastWidth) syncNav();
-        lastWidth = w;
-      }).observe(header);
+      new ResizeObserver(() => syncNav()).observe(document.documentElement);
+      window.addEventListener('resize', syncNav);
       syncNav();
     }
   </script>

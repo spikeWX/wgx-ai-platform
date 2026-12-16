@@ -169,8 +169,8 @@ const SHARED_SHELL_CSS = `
 html { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.6; }
 body { margin: 0; min-block-size: 100dvb; display: grid; grid-template-rows: auto 1fr auto; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.site-header { position: sticky; inset-block-start: 0; z-index: 20; background: var(--bg); border-block-end: 1px solid var(--border); }
-.header-inner { max-inline-size: 64rem; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.site-header { position: sticky; inset-block-start: 0; z-index: 20; inline-size: 100%; max-inline-size: 100dvw; background: var(--bg); border-block-end: 1px solid var(--border); }
+.header-inner { inline-size: 100%; max-inline-size: 64rem; min-inline-size: 0; margin-inline: auto; padding: 0.875rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
 .header-inner > * { flex-shrink: 0; white-space: nowrap; }
 .site-logo { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
 .menu-button { padding: 0.45rem 0.85rem; font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
@@ -199,9 +199,9 @@ th { color: var(--muted); font-weight: 600; font-size: 0.875rem; }
 const NAV_SCRIPT = `
 const h = document.getElementById('site-header'), inner = document.getElementById('header-inner'), m = document.getElementById('site-menu');
 if (h && inner && m) {
-  let lw = 0;
-  const sync = () => { h.classList.add('is-wide'); m.removeAttribute('popover'); if (inner.scrollWidth > inner.clientWidth) { h.classList.remove('is-wide'); m.setAttribute('popover', 'auto'); } };
-  new ResizeObserver((es) => { const w = es[0]?.contentRect?.width ?? inner.clientWidth; if (h.classList.contains('is-wide') || w > lw) sync(); lw = w; }).observe(h);
+  const sync = () => { h.classList.add('is-wide'); m.removeAttribute('popover'); if (inner.scrollWidth > document.documentElement.clientWidth || inner.scrollWidth > inner.clientWidth) { h.classList.remove('is-wide'); m.setAttribute('popover', 'auto'); } };
+  new ResizeObserver(() => sync()).observe(document.documentElement);
+  window.addEventListener('resize', sync);
   sync();
 }
 `;
@@ -337,20 +337,20 @@ workers:
 
 async function probeTargets() {
   const targets = [
-    { name: "WGX.AI 主站", url: "https://wgx-ai.com/" },
-    { name: "WWW 站点", url: "https://www.wgx-ai.com/" },
-    { name: "技术文档", url: "https://docs.wgx-ai.com/" },
-    { name: "科研主页", url: "https://research.wgx-ai.com/" },
-    { name: "个人简历", url: "https://cv.wgx-ai.com/" },
+    { name: "WGX.AI 主站", displayUrl: "https://wgx-ai.com/", url: "https://wgx-ai-main.xwu06425.workers.dev/" },
+    { name: "WWW 站点", displayUrl: "https://www.wgx-ai.com/", url: "https://www.wgx-ai.com/" },
+    { name: "技术文档", displayUrl: "https://docs.wgx-ai.com/", url: "https://docs.wgx-ai.com/" },
+    { name: "科研主页", displayUrl: "https://research.wgx-ai.com/", url: "https://research.wgx-ai.com/" },
+    { name: "个人简历", displayUrl: "https://cv.wgx-ai.com/", url: "https://cv.wgx-ai.com/" },
   ];
   const results = await Promise.all(
     targets.map(async (t) => {
       const t0 = Date.now();
       try {
         const res = await fetch(t.url, { method: "HEAD", signal: AbortSignal.timeout(4500), redirect: "manual" });
-        return { ...t, ok: res.status >= 200 && res.status < 400, status: res.status, latencyMs: Date.now() - t0 };
+        return { name: t.name, url: t.displayUrl, ok: res.status >= 200 && res.status < 400, status: res.status, latencyMs: Date.now() - t0 };
       } catch (err) {
-        return { ...t, ok: false, status: 0, latencyMs: Date.now() - t0, error: err?.name || "FetchError" };
+        return { name: t.name, url: t.displayUrl, ok: false, status: 0, latencyMs: Date.now() - t0, error: err?.name || "FetchError" };
       }
     })
   );
