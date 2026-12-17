@@ -181,7 +181,10 @@ async function handleApi(request, url) {
     });
   }
 
-  if (url.pathname === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
+  if (url.pathname === "/robots.txt") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+    }
     return new Response("User-agent: *\nAllow: /\n", {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
@@ -190,7 +193,11 @@ async function handleApi(request, url) {
     });
   }
 
-  if ((url.pathname === "/" || url.pathname === "/v1/health") && (request.method === "GET" || request.method === "HEAD")) {
+  // Explicit route allowlist for read-only public API endpoints
+  if (url.pathname === "/" || url.pathname === "/v1/health") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+    }
     return jsonResponse(request, {
       ok: true,
       service: "api.wgx-ai.com",
@@ -201,11 +208,17 @@ async function handleApi(request, url) {
     });
   }
 
-  if (url.pathname === "/v1/profile" && (request.method === "GET" || request.method === "HEAD")) {
+  if (url.pathname === "/v1/profile") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+    }
     return jsonResponse(request, PROFILE);
   }
 
-  if (url.pathname === "/v1/projects" && (request.method === "GET" || request.method === "HEAD")) {
+  if (url.pathname === "/v1/projects") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+    }
     return jsonResponse(request, { count: PROJECTS.length, projects: PROJECTS });
   }
 
@@ -429,13 +442,23 @@ function handleEdgeAsset(pathname) {
   return null;
 }
 
-function handleLab(url) {
+function handleLab(request, url) {
   const asset = handleEdgeAsset(url.pathname);
   if (asset) return asset;
   if (url.pathname === "/robots.txt") {
     return new Response("User-agent: *\nAllow: /\n", {
       headers: { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders("asset") },
     });
+  }
+  if (/^\/v1\/(ai|agent|chat|llm|mcp|rag|admin|internal|private|secret|token)\b/i.test(url.pathname)) {
+    return jsonResponse(
+      request,
+      { ok: false, error: "Protected endpoint requires authenticated Zero Trust Access or Gateway provisioning." },
+      403
+    );
+  }
+  if (url.pathname !== "/") {
+    return jsonResponse(request, { ok: false, error: "Not found" }, 404);
   }
   const defaultYaml = `orchestrator:
   strategy: semantic_routing
@@ -569,6 +592,16 @@ async function handleStatus(request, url, env) {
       headers: { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders("asset") },
     });
   }
+  if (/^\/v1\/(ai|agent|chat|llm|mcp|rag|admin|internal|private|secret|token)\b/i.test(url.pathname)) {
+    return jsonResponse(
+      request,
+      { ok: false, error: "Protected endpoint requires authenticated Zero Trust Access or Gateway provisioning." },
+      403
+    );
+  }
+  if (url.pathname !== "/" && url.pathname !== "/status.json") {
+    return jsonResponse(request, { ok: false, error: "Not found" }, 404);
+  }
   const checks = await probeTargets(env);
   const allOk = checks.every((c) => c.ok);
   if (url.pathname === "/status.json") {
@@ -624,18 +657,21 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
-    if (host.startsWith("lab.")) {
+    if (host === "lab.wgx-ai.com") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
       }
-      return handleLab(url);
+      return handleLab(request, url);
     }
-    if (host.startsWith("status.")) {
+    if (host === "status.wgx-ai.com") {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
       }
       return handleStatus(request, url, env);
     }
-    return handleApi(request, url);
+    if (host === "api.wgx-ai.com") {
+      return handleApi(request, url);
+    }
+    return jsonResponse(request, { ok: false, error: "Not found" }, 404);
   },
 };

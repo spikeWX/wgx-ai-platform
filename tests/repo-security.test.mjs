@@ -302,6 +302,21 @@ test('workers/wgx-edge runtime enforces strict CORS, security headers, size/type
   const labPostBlocked = await worker.fetch(new Request('https://lab.wgx-ai.com/', { method: 'POST' }));
   assert.equal(labPostBlocked.status, 405);
 
+  const labUnknownBlocked = await worker.fetch(new Request('https://lab.wgx-ai.com/unknown-path'));
+  assert.equal(labUnknownBlocked.status, 404);
+
+  const statusUnknownBlocked = await worker.fetch(new Request('https://status.wgx-ai.com/unknown-path'));
+  assert.equal(statusUnknownBlocked.status, 404);
+
+  const unknownHostBlocked = await worker.fetch(new Request('https://evil.wgx-ai.com/v1/health'));
+  assert.equal(unknownHostBlocked.status, 404);
+
+  const unknownApiRouteBlocked = await worker.fetch(new Request('https://api.wgx-ai.com/v1/unknown'));
+  assert.equal(unknownApiRouteBlocked.status, 404);
+
+  const wrongMethodHealthBlocked = await worker.fetch(new Request('https://api.wgx-ai.com/v1/health', { method: 'POST' }));
+  assert.equal(wrongMethodHealthBlocked.status, 405);
+
   const labRes = await worker.fetch(new Request('https://lab.wgx-ai.com/'));
   assert.equal(labRes.status, 200);
   const labCsp = labRes.headers.get('Content-Security-Policy') || '';
