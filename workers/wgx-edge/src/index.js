@@ -52,20 +52,59 @@ const PROJECTS = [
   },
 ];
 
+const ALLOWED_ORIGINS = new Set([
+  "https://wgx-ai.com",
+  "https://www.wgx-ai.com",
+  "https://lab.wgx-ai.com",
+  "https://docs.wgx-ai.com",
+  "https://research.wgx-ai.com",
+  "https://cv.wgx-ai.com",
+  "https://status.wgx-ai.com",
+]);
+
+const MAX_MANIFEST_BYTES = 16384;
+const MAX_MANIFEST_LINES = 200;
+const MAX_LINE_LENGTH = 512;
+const MAX_WORKERS_RETURNED = 30;
+
+const BASE_SECURITY_HEADERS = {
+  "Strict-Transport-Security": "max-age=2592000",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy":
+    "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-site",
+};
+
+const CSP_BY_KIND = {
+  api: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  lab: "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.wgx-ai.com; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+  status:
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+  asset: "default-src 'none'; frame-ancestors 'none'",
+};
+
+function securityHeaders(kind) {
+  return {
+    ...BASE_SECURITY_HEADERS,
+    "Content-Security-Policy": CSP_BY_KIND[kind] || CSP_BY_KIND.api,
+  };
+}
+
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
-  const allowed =
-    origin === "https://wgx-ai.com" ||
-    origin === "https://www.wgx-ai.com" ||
-    origin.endsWith(".wgx-ai.com") ||
-    origin.startsWith("http://localhost:");
-  return {
-    "Access-Control-Allow-Origin": allowed ? origin : "https://wgx-ai.com",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  const headers = {
+    Vary: "Origin",
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Access-Control-Max-Age": "600",
   };
+  if (ALLOWED_ORIGINS.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 function jsonResponse(request, data, status = 200) {
@@ -73,43 +112,85 @@ function jsonResponse(request, data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...securityHeaders("api"),
       ...corsHeaders(request),
     },
   });
 }
 
+function sanitizeValue(value) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, 200);
+}
+
 function parseSimpleWorkersYaml(text) {
   const lines = text.split(/\r?\n/);
+  if (lines.length > MAX_MANIFEST_LINES) {
+    throw new RangeError(`Manifest exceeds ${MAX_MANIFEST_LINES} line limit.`);
+  }
   const workers = [];
   let current = null;
   for (const raw of lines) {
+    if (raw.length > MAX_LINE_LENGTH) {
+      throw new RangeError(`Line exceeds ${MAX_LINE_LENGTH} character limit.`);
+    }
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     const nameMatch = line.match(/^-\s*name:\s*(.+)$/);
     if (nameMatch) {
       if (current) workers.push(current);
-      current = { name: nameMatch[1].replace(/^["']|["']$/g, "").trim(), description: "" };
+      if (workers.length >= MAX_WORKERS_RETURNED) {
+        throw new RangeError(`Manifest exceeds ${MAX_WORKERS_RETURNED} workers limit.`);
+      }
+      current = {
+        name: sanitizeValue(nameMatch[1].replace(/^["']|["']$/g, "")),
+        description: "",
+      };
       continue;
     }
     const descMatch = line.match(/^description:\s*(.+)$/);
     if (descMatch && current) {
-      current.description = descMatch[1].replace(/^["']|["']$/g, "").trim();
+      current.description = sanitizeValue(descMatch[1].replace(/^["']|["']$/g, ""));
     }
   }
   if (current) workers.push(current);
   return workers;
 }
 
+function isAllowedManifestContentType(headerValue) {
+  if (!headerValue) return false;
+  const mediaType = headerValue.split(";")[0].trim().toLowerCase();
+  return mediaType === "text/plain" || mediaType === "application/x-yaml" || mediaType === "text/yaml";
+}
+
 async function handleApi(request, url) {
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders(request) });
-  }
-  if (url.pathname === "/robots.txt") {
-    return new Response("User-agent: *\nAllow: /\n", {
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    const origin = request.headers.get("Origin") || "";
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return jsonResponse(request, { ok: false, error: "Origin not allowed" }, 403);
+    }
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...securityHeaders("api"),
+        ...corsHeaders(request),
+      },
     });
   }
-  if (url.pathname === "/" || url.pathname === "/v1/health") {
+
+  if (url.pathname === "/robots.txt" && (request.method === "GET" || request.method === "HEAD")) {
+    return new Response("User-agent: *\nAllow: /\n", {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+
+  if ((url.pathname === "/" || url.pathname === "/v1/health") && (request.method === "GET" || request.method === "HEAD")) {
     return jsonResponse(request, {
       ok: true,
       service: "api.wgx-ai.com",
@@ -119,31 +200,68 @@ async function handleApi(request, url) {
       endpoints: ["/v1/health", "/v1/profile", "/v1/projects", "/v1/validate-manifest"],
     });
   }
-  if (url.pathname === "/v1/profile") {
+
+  if (url.pathname === "/v1/profile" && (request.method === "GET" || request.method === "HEAD")) {
     return jsonResponse(request, PROFILE);
   }
-  if (url.pathname === "/v1/projects") {
+
+  if (url.pathname === "/v1/projects" && (request.method === "GET" || request.method === "HEAD")) {
     return jsonResponse(request, { count: PROJECTS.length, projects: PROJECTS });
   }
-  if (url.pathname === "/v1/validate-manifest" && request.method === "POST") {
-    const raw = await request.text();
-    if (raw.length > 16384) {
+
+  // Explicitly fail closed on unprovisioned AI/Agent/MCP/RAG/Admin/Internal namespaces
+  if (/^\/v1\/(ai|agent|chat|llm|mcp|rag|admin|internal|private|secret|token)\b/i.test(url.pathname)) {
+    return jsonResponse(
+      request,
+      { ok: false, error: "Protected endpoint requires authenticated Zero Trust Access or Gateway provisioning." },
+      403
+    );
+  }
+
+  if (url.pathname === "/v1/validate-manifest") {
+    if (request.method !== "POST") {
+      return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+    }
+    const origin = request.headers.get("Origin") || "";
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return jsonResponse(request, { ok: false, error: "Origin not allowed" }, 403);
+    }
+    if (!isAllowedManifestContentType(request.headers.get("Content-Type"))) {
+      return jsonResponse(
+        request,
+        { ok: false, error: "Unsupported Content-Type. Expected text/plain, text/yaml, or application/x-yaml." },
+        415
+      );
+    }
+    const declaredLen = Number(request.headers.get("Content-Length") || "0");
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_MANIFEST_BYTES) {
       return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
     }
-    const workers = parseSimpleWorkersYaml(raw);
-    const missingDesc = workers.filter((w) => !w.description).map((w) => w.name);
-    const valid = workers.length > 0 && missingDesc.length === 0;
-    return jsonResponse(request, {
-      ok: valid,
-      workerCount: workers.length,
-      workers,
-      issues: [
-        ...(workers.length === 0 ? ["未检测到 `- name: ...` Worker 条目"] : []),
-        ...missingDesc.map((n) => `Worker "${n}" 缺少 description 语义路由描述`),
-      ],
-    });
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength > MAX_MANIFEST_BYTES) {
+      return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
+    }
+    const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+    try {
+      const workers = parseSimpleWorkersYaml(raw);
+      const missingDesc = workers.filter((w) => !w.description).map((w) => w.name);
+      const valid = workers.length > 0 && missingDesc.length === 0;
+      return jsonResponse(request, {
+        ok: valid,
+        workerCount: workers.length,
+        workers,
+        issues: [
+          ...(workers.length === 0 ? ["未检测到 `- name: ...` Worker 条目"] : []),
+          ...missingDesc.map((n) => `Worker "${n}" 缺少 description 语义路由描述`),
+        ],
+      });
+    } catch (err) {
+      const msg = err instanceof RangeError ? err.message : "Invalid manifest payload.";
+      return jsonResponse(request, { ok: false, error: msg }, 400);
+    }
   }
-  return jsonResponse(request, { ok: false, error: "Not found", path: url.pathname }, 404);
+
+  return jsonResponse(request, { ok: false, error: "Not found" }, 404);
 }
 
 const SHARED_SHELL_CSS = `
@@ -184,6 +302,9 @@ h1 { margin: 0 0 0.5rem; font-size: clamp(1.75rem, 3.5vw, 2.5rem); letter-spacin
 .lead-muted { margin: 0 0 2rem; color: var(--muted); max-inline-size: 65ch; }
 .panel { padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-block-end: 1.5rem; }
 .panel h2 { margin: 0 0 0.75rem; font-size: 1.25rem; letter-spacing: -0.015em; }
+.controls-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block: 1rem; align-items: center; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-block: 0.75rem; }
+label { display: block; font-size: 0.875rem; font-weight: 600; margin-block-end: 0.375rem; }
 .btn { padding: 0.55rem 1rem; font: inherit; font-size: 0.875rem; font-weight: 600; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 6px; cursor: pointer; }
 .btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
 textarea, select { width: 100%; font-family: var(--font-mono); font-size: 0.875rem; padding: 0.75rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
@@ -191,6 +312,10 @@ pre { font-family: var(--font-mono); font-size: 0.875rem; padding: 1rem; backgro
 table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: start; padding: 0.75rem 0.5rem; border-block-end: 1px solid var(--border); }
 th { color: var(--muted); font-weight: 600; font-size: 0.875rem; }
+.status-ok { color: var(--ok); font-weight: 600; }
+.status-err { color: var(--err); font-weight: 600; }
+.status-link { color: var(--accent); text-decoration: none; }
+.status-link:hover { text-decoration: underline; }
 .site-footer { border-block-start: 1px solid var(--border); padding: 1.5rem; font-size: 0.875rem; color: var(--muted); }
 .footer-inner { max-inline-size: 64rem; margin-inline: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
 .footer-inner a { color: var(--text); text-decoration: none; }
@@ -204,6 +329,41 @@ if (h && inner && m) {
   window.addEventListener('resize', sync);
   sync();
 }
+`;
+
+const LAB_SCRIPT = `
+const API_BASE = "https://api.wgx-ai.com";
+document.getElementById("validate-btn")?.addEventListener("click", async () => {
+  const out = document.getElementById("yaml-output");
+  const text = document.getElementById("yaml-input")?.value || "";
+  out.textContent = "正在请求边缘校验...";
+  try {
+    const res = await fetch(API_BASE + "/v1/validate-manifest", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
+    out.textContent = JSON.stringify(await res.json(), null, 2);
+  } catch (e) { out.textContent = "请求失败: " + e.message; }
+});
+const runRoute = () => {
+  const cloud = document.getElementById("cloud-state")?.value;
+  const local = document.getElementById("local-state")?.value;
+  const out = document.getElementById("route-output");
+  let chosen = "Tier 1: DeepSeek Cloud API (高复杂度规范推理)";
+  if (cloud !== "ok" && local === "ok") chosen = "Tier 2 Fallback: Local Ollama OpenAI-Compatible Endpoint (弱网本地推理)";
+  else if (cloud !== "ok") chosen = "Tier 3 Fallback: Deterministic JSON Rule Engine (离线零依赖兜底)";
+  out.textContent = JSON.stringify({ cloudState: cloud, localOllamaState: local, selectedTier: chosen, outputConstraint: "JSON Schema + Bilingual Glossary (83 terms)" }, null, 2);
+};
+document.getElementById("route-btn")?.addEventListener("click", runRoute);
+runRoute();
+document.querySelectorAll("[data-endpoint]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const ep = btn.getAttribute("data-endpoint");
+    const out = document.getElementById("api-output");
+    out.textContent = "请求中 " + API_BASE + ep + "...";
+    try {
+      const res = await fetch(API_BASE + ep);
+      out.textContent = JSON.stringify(await res.json(), null, 2);
+    } catch (e) { out.textContent = "请求失败: " + e.message; }
+  });
+});
 `;
 
 function renderNav(activeKey) {
@@ -220,7 +380,45 @@ function renderNav(activeKey) {
     .join("")}</ul></nav></div></header>`;
 }
 
-function handleLab() {
+function handleEdgeAsset(pathname) {
+  if (pathname === "/assets/shell.css") {
+    return new Response(SHARED_SHELL_CSS, {
+      headers: {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+  if (pathname === "/assets/nav.js") {
+    return new Response(NAV_SCRIPT, {
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+  if (pathname === "/assets/lab.js") {
+    return new Response(LAB_SCRIPT, {
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+  return null;
+}
+
+function handleLab(url) {
+  const asset = handleEdgeAsset(url.pathname);
+  if (asset) return asset;
+  if (url.pathname === "/robots.txt") {
+    return new Response("User-agent: *\nAllow: /\n", {
+      headers: { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders("asset") },
+    });
+  }
   const defaultYaml = `orchestrator:
   strategy: semantic_routing
 workers:
@@ -238,11 +436,7 @@ workers:
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>WGX.AI Agent 实验室 | lab.wgx-ai.com</title>
-  <style>${SHARED_SHELL_CSS}
-    .controls-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block: 1rem; align-items: center; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-block: 0.75rem; }
-    label { display: block; font-size: 0.875rem; font-weight: 600; margin-block-end: 0.375rem; }
-  </style>
+  <link rel="stylesheet" href="/assets/shell.css" />
 </head>
 <body>
   ${renderNav("lab")}
@@ -295,49 +489,21 @@ workers:
     </section>
   </main>
   <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Lab · lab.wgx-ai.com</span><span>API: <a href="https://api.wgx-ai.com">api.wgx-ai.com</a></span></div></footer>
-  <script>
-    ${NAV_SCRIPT}
-    const API_BASE = "https://api.wgx-ai.com";
-    document.getElementById("validate-btn")?.addEventListener("click", async () => {
-      const out = document.getElementById("yaml-output");
-      const text = document.getElementById("yaml-input")?.value || "";
-      out.textContent = "正在请求边缘校验...";
-      try {
-        const res = await fetch(API_BASE + "/v1/validate-manifest", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
-        out.textContent = JSON.stringify(await res.json(), null, 2);
-      } catch (e) { out.textContent = "请求失败: " + e.message; }
-    });
-    const runRoute = () => {
-      const cloud = document.getElementById("cloud-state")?.value;
-      const local = document.getElementById("local-state")?.value;
-      const out = document.getElementById("route-output");
-      let chosen = "Tier 1: DeepSeek Cloud API (高复杂度规范推理)";
-      if (cloud !== "ok" && local === "ok") chosen = "Tier 2 Fallback: Local Ollama OpenAI-Compatible Endpoint (弱网本地推理)";
-      else if (cloud !== "ok") chosen = "Tier 3 Fallback: Deterministic JSON Rule Engine (离线零依赖兜底)";
-      out.textContent = JSON.stringify({ cloudState: cloud, localOllamaState: local, selectedTier: chosen, outputConstraint: "JSON Schema + Bilingual Glossary (83 terms)" }, null, 2);
-    };
-    document.getElementById("route-btn")?.addEventListener("click", runRoute);
-    runRoute();
-    document.querySelectorAll("[data-endpoint]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const ep = btn.getAttribute("data-endpoint");
-        const out = document.getElementById("api-output");
-        out.textContent = "请求中 " + API_BASE + ep + "...";
-        try {
-          const res = await fetch(API_BASE + ep);
-          out.textContent = JSON.stringify(await res.json(), null, 2);
-        } catch (e) { out.textContent = "请求失败: " + e.message; }
-      });
-    });
-  </script>
+  <script defer src="/assets/nav.js"></script>
+  <script defer src="/assets/lab.js"></script>
 </body>
 </html>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...securityHeaders("lab"),
+    },
+  });
 }
 
-async function probeTargets() {
+async function probeTargets(env) {
   const targets = [
-    { name: "WGX.AI 主站", displayUrl: "https://wgx-ai.com/", url: "https://wgx-ai-main.xwu06425.workers.dev/" },
+    { name: "WGX.AI 主站", displayUrl: "https://wgx-ai.com/", binding: "MAIN_SITE", url: "https://wgx-ai.com/" },
     { name: "WWW 站点", displayUrl: "https://www.wgx-ai.com/", url: "https://www.wgx-ai.com/" },
     { name: "技术文档", displayUrl: "https://docs.wgx-ai.com/", url: "https://docs.wgx-ai.com/" },
     { name: "科研主页", displayUrl: "https://research.wgx-ai.com/", url: "https://research.wgx-ai.com/" },
@@ -347,10 +513,26 @@ async function probeTargets() {
     targets.map(async (t) => {
       const t0 = Date.now();
       try {
-        const res = await fetch(t.url, { method: "HEAD", signal: AbortSignal.timeout(4500), redirect: "manual" });
-        return { name: t.name, url: t.displayUrl, ok: res.status >= 200 && res.status < 400, status: res.status, latencyMs: Date.now() - t0 };
+        const res =
+          t.binding && env?.[t.binding]
+            ? await env[t.binding].fetch(new Request(t.url, { method: "HEAD" }))
+            : await fetch(t.url, { method: "HEAD", signal: AbortSignal.timeout(4500), redirect: "manual" });
+        return {
+          name: t.name,
+          url: t.displayUrl,
+          ok: res.status >= 200 && res.status < 400,
+          status: res.status,
+          latencyMs: Date.now() - t0,
+        };
       } catch (err) {
-        return { name: t.name, url: t.displayUrl, ok: false, status: 0, latencyMs: Date.now() - t0, error: err?.name || "FetchError" };
+        return {
+          name: t.name,
+          url: t.displayUrl,
+          ok: false,
+          status: 0,
+          latencyMs: Date.now() - t0,
+          error: err?.name || "FetchError",
+        };
       }
     })
   );
@@ -361,8 +543,15 @@ async function probeTargets() {
   return results;
 }
 
-async function handleStatus(request, url) {
-  const checks = await probeTargets();
+async function handleStatus(request, url, env) {
+  const asset = handleEdgeAsset(url.pathname);
+  if (asset) return asset;
+  if (url.pathname === "/robots.txt") {
+    return new Response("User-agent: *\nAllow: /\n", {
+      headers: { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders("asset") },
+    });
+  }
+  const checks = await probeTargets(env);
   const allOk = checks.every((c) => c.ok);
   if (url.pathname === "/status.json") {
     return jsonResponse(request, { ok: allOk, checkedAt: new Date().toISOString(), services: checks });
@@ -370,9 +559,9 @@ async function handleStatus(request, url) {
   const rows = checks
     .map(
       (c) => `<tr>
-      <td><a href="${c.url}">${c.name}</a></td>
+      <td><a class="status-link" href="${c.url}">${c.name}</a></td>
       <td><code>${c.url.replace("https://", "")}</code></td>
-      <td style="color:${c.ok ? "var(--ok)" : "var(--err)"};font-weight:600">${c.ok ? "正常" : "异常"} (${c.status || "ERR"})</td>
+      <td class="${c.ok ? "status-ok" : "status-err"}">${c.ok ? "正常" : "异常"} (${c.status || "ERR"})</td>
       <td>${c.latencyMs} ms</td>
     </tr>`
     )
@@ -384,13 +573,13 @@ async function handleStatus(request, url) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>WGX.AI 服务状态监控 | status.wgx-ai.com</title>
-  <style>${SHARED_SHELL_CSS} a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }</style>
+  <link rel="stylesheet" href="/assets/shell.css" />
 </head>
 <body>
   ${renderNav("status")}
   <main class="page-main">
     <h1>WGX.AI 基础设施服务状态</h1>
-    <p class="lead-muted">检测时间（UTC）：${new Date().toISOString()} · 总体状态：${allOk ? "全部运行正常" : "存在待部署或异常端点"} · <a href="/status.json">JSON 输出</a></p>
+    <p class="lead-muted">检测时间（UTC）：${new Date().toISOString()} · 总体状态：${allOk ? "全部运行正常" : "存在待部署或异常端点"} · <a class="status-link" href="/status.json">JSON 输出</a></p>
     <section class="panel">
       <table>
         <caption>WGX.AI 各子域名实时探测结果</caption>
@@ -402,18 +591,33 @@ async function handleStatus(request, url) {
     </section>
   </main>
   <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Status · status.wgx-ai.com</span><span>Cloudflare Workers 实时探测</span></div></footer>
-  <script>${NAV_SCRIPT}</script>
+  <script defer src="/assets/nav.js"></script>
 </body>
 </html>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...securityHeaders("status"),
+    },
+  });
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
-    if (host.startsWith("lab.")) return handleLab();
-    if (host.startsWith("status.")) return handleStatus(request, url);
+    if (host.startsWith("lab.")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+      }
+      return handleLab(url);
+    }
+    if (host.startsWith("status.")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse(request, { ok: false, error: "Method not allowed" }, 405);
+      }
+      return handleStatus(request, url, env);
+    }
     return handleApi(request, url);
   },
 };

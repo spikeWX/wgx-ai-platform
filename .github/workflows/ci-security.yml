@@ -1,0 +1,121 @@
+name: CI & Security Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secrets-and-deps:
+    name: Secrets Scan & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository and history with Gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Audit root production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit apps/main production dependencies
+        run: npm --prefix apps/main audit --omit=dev --audit-level=high
+
+      - name: Audit apps/docs production dependencies
+        run: npm --prefix apps/docs audit --omit=dev --audit-level=high
+
+  codeql:
+    name: CodeQL (JavaScript / TypeScript)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:javascript-typescript"
+
+  build-and-test:
+    name: Build & Security Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            apps/main/package-lock.json
+            apps/docs/package-lock.json
+
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm --prefix apps/main ci
+          npm --prefix apps/docs ci
+
+      - name: Build all static applications
+        run: npm run build:all
+
+      - name: Run automated security and build tests
+        run: npm test
+
+      - name: Verify publishable artifacts contain no sourcemaps or env files
+        run: |
+          set -euo pipefail
+          for dir in apps/main/dist apps/docs/docs/.vitepress/dist apps/cv apps/research; do
+            if find "$dir" -type f \( -name "*.map" -o -name ".env" -o -name ".env.*" -o -name ".dev.vars" -o -name ".dev.vars.*" \) | grep -q .; then
+              echo "Forbidden artifact detected in $dir"
+              exit 1
+            fi
+          done
+
+  # Production deployment is intentionally gated behind manual workflow_dispatch,
+  # all security/build gates passing, and a protected GitHub Environment ("production")
+  # so that CLOUDFLARE_API_TOKEN is never exposed to untrusted pull requests.
+  deploy-readiness-gate:
+    name: Production Deploy Readiness Gate
+    if: github.event_name == 'workflow_dispatch'
+    needs: [secrets-and-deps, codeql, build-and-test]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Verify gated deployment prerequisites
+        run: |
+          echo "All security, CodeQL, build, and smoke test gates passed."
+          echo "Manual deployment requires configuring CLOUDFLARE_API_TOKEN in the protected 'production' environment."
