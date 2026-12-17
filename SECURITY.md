@@ -7,7 +7,7 @@
 - **WAF & DDoS**: Automatic L3/L4/L7 Cloudflare DDoS protection + Browser Integrity Check + 3 Custom WAF Rules:
   1. Block common scanner/probe paths (`/.git`, `/.env`, `/.DS_Store`, `/.htaccess`, `/wp-admin`, `/wp-login`, `/xmlrpc.php`, `/phpinfo`, `/../`, `..%2f`).
   2. Enforce `GET/HEAD/POST/OPTIONS` method allowlist on `api.wgx-ai.com`.
-  3. Restrict non-API/Lab hosts to `GET/HEAD`.
+  3. Restrict non-API/Lab hosts at WAF (`GET/HEAD`); `wgx-edge` also enforces `GET/HEAD` on `lab.wgx-ai.com`.
 - **Rate Limiting**: `api.wgx-ai.com` (excluding `/robots.txt`) limited to `20 requests / 10 seconds` per IP (`Block` for 10s).
 - **Bypass Isolation**: `workers_dev = false` and `preview_urls = false` across all 5 Workers; `status.wgx-ai.com` probes root `wgx-ai-main` internally via Worker Service Binding (`env.MAIN_SITE`).
 

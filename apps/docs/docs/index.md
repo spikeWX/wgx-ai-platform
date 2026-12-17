@@ -17,5 +17,5 @@ features:
   - title: FTTx ODN 自动化设计
     details: DeepSeek 云端、Ollama 本地与 JSON 规则引擎三级智能回退，打通 CAD 到施工成果交付。
   - title: 零服务器基础设施
-    details: Cloudflare Pages + Workers + Email Routing + DMARC + Cloudflare Tunnel 完整工程方案。
+    details: Cloudflare Workers + Static Assets + Email Routing + DMARC + Cloudflare Tunnel 完整工程方案。
 ---

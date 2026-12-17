@@ -237,11 +237,29 @@ async function handleApi(request, url) {
     if (Number.isFinite(declaredLen) && declaredLen > MAX_MANIFEST_BYTES) {
       return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
     }
-    const buf = await request.arrayBuffer();
-    if (buf.byteLength > MAX_MANIFEST_BYTES) {
-      return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
+    let raw = "";
+    if (request.body) {
+      const reader = request.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_MANIFEST_BYTES) {
+          await reader.cancel().catch(() => {});
+          return jsonResponse(request, { ok: false, error: "Manifest exceeds 16KB limit." }, 413);
+        }
+        chunks.push(value);
+      }
+      const combined = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const c of chunks) {
+        combined.set(c, offset);
+        offset += c.byteLength;
+      }
+      raw = new TextDecoder("utf-8", { fatal: false }).decode(combined);
     }
-    const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
     try {
       const workers = parseSimpleWorkersYaml(raw);
       const missingDesc = workers.filter((w) => !w.description).map((w) => w.name);
