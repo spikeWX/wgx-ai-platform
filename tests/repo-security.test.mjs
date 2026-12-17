@@ -27,15 +27,28 @@ function stripJsonComments(raw) {
 }
 
 function findInlineScripts(html) {
-  const scriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const lower = html.toLowerCase();
   const violations = [];
-  for (const match of html.matchAll(scriptRe)) {
-    const attrs = match[1] || '';
-    const body = (match[2] || '').trim();
+  let cursor = 0;
+  while (cursor < lower.length) {
+    const start = lower.indexOf('<script', cursor);
+    if (start === -1) break;
+    const nextChar = lower[start + 7] || '';
+    if (nextChar !== '>' && !/\s/.test(nextChar)) {
+      cursor = start + 7;
+      continue;
+    }
+    const openEnd = lower.indexOf('>', start + 7);
+    if (openEnd === -1) break;
+    const closeStart = lower.indexOf('</script', openEnd + 1);
+    const closeEnd = closeStart === -1 ? -1 : lower.indexOf('>', closeStart + 8);
+    const attrs = html.slice(start + 7, openEnd);
+    const body = (closeStart === -1 ? '' : html.slice(openEnd + 1, closeStart)).trim();
     const hasSrc = /\bsrc\s*=\s*["'][^"']+["']/i.test(attrs);
     if (!hasSrc || body.length > 0) {
       violations.push({ attrs: attrs.trim(), bodyPreview: body.slice(0, 80) });
     }
+    cursor = closeEnd === -1 ? openEnd + 1 : closeEnd + 1;
   }
   return violations;
 }
@@ -73,9 +86,8 @@ test('built robots.txt and sitemap XML files exist and reference wgx-ai.com HTTP
     assert.ok(fs.existsSync(robotsPath), `Missing robots.txt for ${site.name}: ${site.robots}`);
     const robotsTxt = fs.readFileSync(robotsPath, 'utf8');
     assert.match(robotsTxt, /User-agent:\s*\*/i, `${site.robots} must declare User-agent`);
-    assert.match(
-      robotsTxt,
-      new RegExp(`Sitemap:\\s*${site.expectedHost.replace('.', '\\.')}/sitemap`, 'i'),
+    assert.ok(
+      robotsTxt.includes(`Sitemap: ${site.expectedHost}/sitemap`),
       `${site.robots} must point Sitemap to ${site.expectedHost}`
     );
 
@@ -84,11 +96,16 @@ test('built robots.txt and sitemap XML files exist and reference wgx-ai.com HTTP
       assert.ok(fs.existsSync(smPath), `Missing sitemap for ${site.name}: ${smRel}`);
       const xml = fs.readFileSync(smPath, 'utf8');
       assert.match(xml, /<(urlset|sitemapindex)\b/, `${smRel} must be valid sitemap XML`);
-      assert.match(
-        xml,
-        /<loc>https:\/\/([a-z0-9-]+\.)?wgx-ai\.com\/[^<]*<\/loc>/,
-        `${smRel} must contain valid https://...wgx-ai.com <loc> URLs`
-      );
+      const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+      assert.ok(locs.length > 0, `${smRel} must contain <loc> URLs`);
+      for (const loc of locs) {
+        const parsedLoc = new URL(loc);
+        assert.equal(parsedLoc.protocol, 'https:', `${smRel} <loc> must be HTTPS: ${loc}`);
+        assert.ok(
+          parsedLoc.hostname === 'wgx-ai.com' || parsedLoc.hostname.endsWith('.wgx-ai.com'),
+          `${smRel} <loc> must belong to wgx-ai.com: ${loc}`
+        );
+      }
       assert.doesNotMatch(xml, /workers\.dev/, `${smRel} must not leak workers.dev URLs`);
     }
   }
