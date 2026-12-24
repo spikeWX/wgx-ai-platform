@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "wrangler": "^4.174.0"
+    "wrangler": "^4.176.1"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.1",
