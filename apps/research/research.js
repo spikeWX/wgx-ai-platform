@@ -7,8 +7,10 @@ document.querySelectorAll('.copy-btn').forEach((btn) => {
     try {
       await navigator.clipboard.writeText(pre.innerText.trim());
       if (status) status.textContent = '已复制 BibTeX';
+      window.WGX_UI?.toast?.success('已复制 BibTeX 引用到剪贴板');
     } catch {
       if (status) status.textContent = '复制失败，请手动选中文本复制';
+      window.WGX_UI?.toast?.error('复制失败，请手动选中文本复制');
     }
   });
 });

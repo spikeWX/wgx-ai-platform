@@ -1,3 +1,5 @@
+import { WGX_UI_JS, WGX_UI_CSS } from "./ui-assets.generated.js";
+
 const PROFILE = {
   brand: "WGX.AI",
   owner: "吴官现 (Spike Wu)",
@@ -80,9 +82,9 @@ const BASE_SECURITY_HEADERS = {
 
 const CSP_BY_KIND = {
   api: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-  lab: "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.wgx-ai.com; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+  lab: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.wgx-ai.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
   status:
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
   asset: "default-src 'none'; frame-ancestors 'none'",
 };
 
@@ -370,10 +372,21 @@ document.getElementById("validate-btn")?.addEventListener("click", async () => {
   out.textContent = "正在请求边缘校验...";
   try {
     const res = await fetch(API_BASE + "/v1/validate-manifest", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
-    out.textContent = JSON.stringify(await res.json(), null, 2);
-  } catch (e) { out.textContent = "请求失败: " + e.message; }
+    const data = await res.json();
+    out.textContent = JSON.stringify(data, null, 2);
+    if (res.ok && data.ok) {
+      window.WGX_UI?.toast?.success("YAML 校验通过，识别 " + data.workerCount + " 个 Worker");
+    } else if (res.ok) {
+      window.WGX_UI?.toast?.warning("YAML 解析完成，但存在路由描述缺失");
+    } else {
+      window.WGX_UI?.toast?.error(data.error || "校验请求被拒绝 (" + res.status + ")");
+    }
+  } catch (e) {
+    out.textContent = "请求失败: " + e.message;
+    window.WGX_UI?.toast?.error("边缘请求失败：" + e.message);
+  }
 });
-const runRoute = () => {
+const runRoute = (notify = false) => {
   const cloud = document.getElementById("cloud-state")?.value;
   const local = document.getElementById("local-state")?.value;
   const out = document.getElementById("route-output");
@@ -381,9 +394,10 @@ const runRoute = () => {
   if (cloud !== "ok" && local === "ok") chosen = "Tier 2 Fallback: Local Ollama OpenAI-Compatible Endpoint (弱网本地推理)";
   else if (cloud !== "ok") chosen = "Tier 3 Fallback: Deterministic JSON Rule Engine (离线零依赖兜底)";
   out.textContent = JSON.stringify({ cloudState: cloud, localOllamaState: local, selectedTier: chosen, outputConstraint: "JSON Schema + Bilingual Glossary (83 terms)" }, null, 2);
+  if (notify) window.WGX_UI?.toast?.info("当前决策：" + chosen.split(":")[0]);
 };
-document.getElementById("route-btn")?.addEventListener("click", runRoute);
-runRoute();
+document.getElementById("route-btn")?.addEventListener("click", () => runRoute(true));
+runRoute(false);
 document.querySelectorAll("[data-endpoint]").forEach((btn) => {
   btn.addEventListener("click", async () => {
     const ep = btn.getAttribute("data-endpoint");
@@ -392,8 +406,35 @@ document.querySelectorAll("[data-endpoint]").forEach((btn) => {
     try {
       const res = await fetch(API_BASE + ep);
       out.textContent = JSON.stringify(await res.json(), null, 2);
-    } catch (e) { out.textContent = "请求失败: " + e.message; }
+      if (res.ok) window.WGX_UI?.toast?.success("已获取 " + ep + " 实时响应");
+      else window.WGX_UI?.toast?.error(ep + " 返回状态 " + res.status);
+    } catch (e) {
+      out.textContent = "请求失败: " + e.message;
+      window.WGX_UI?.toast?.error("探测失败：" + e.message);
+    }
   });
+});
+`;
+
+const STATUS_SCRIPT = `
+document.getElementById("refresh-status-btn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("refresh-status-btn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch("/status.json", { cache: "no-store" });
+    const data = await res.json();
+    if (Array.isArray(data.services)) {
+      for (const s of data.services) {
+        const el = document.querySelector('[data-service-url="' + s.url + '"]');
+        if (el) window.WGX_UI?.updateNumber?.(el, s.latencyMs);
+      }
+      window.WGX_UI?.toast?.success("已完成 " + data.services.length + " 项服务实时探测");
+    }
+  } catch (e) {
+    window.WGX_UI?.toast?.error("状态刷新失败：" + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 `;
 
@@ -439,6 +480,33 @@ function handleEdgeAsset(pathname) {
       },
     });
   }
+  if (pathname === "/assets/status.js") {
+    return new Response(STATUS_SCRIPT, {
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+  if (pathname === "/assets/wgx-ui.js") {
+    return new Response(WGX_UI_JS, {
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
+  if (pathname === "/assets/wgx-ui.css") {
+    return new Response(WGX_UI_CSS, {
+      headers: {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        ...securityHeaders("asset"),
+      },
+    });
+  }
   return null;
 }
 
@@ -478,6 +546,7 @@ workers:
   <meta name="color-scheme" content="light dark" />
   <title>WGX.AI Agent 实验室 | lab.wgx-ai.com</title>
   <link rel="stylesheet" href="/assets/shell.css" />
+  <link rel="stylesheet" href="/assets/wgx-ui.css?v=2" />
 </head>
 <body>
   ${renderNav("lab")}
@@ -486,7 +555,10 @@ workers:
     <p class="lead-muted">基于 Cloudflare Workers 边缘节点运行，提供声明式 YAML Worker 清单校验、三级 LLM 回退策略模拟以及实时 API 探针。</p>
 
     <section class="panel">
-      <h2>1. Orchestrator-Workers YAML 清单校验</h2>
+      <h2>
+        1. Orchestrator-Workers YAML 清单校验
+        <button type="button" class="wgx-toggletip-btn" data-toggletip data-tooltip="输入包含 - name 和 description 的 YAML Worker 清单，将向 api.wgx-ai.com/v1/validate-manifest 发送受 16KB 与 Origin 保护的边缘校验请求。">?</button>
+      </h2>
       <label for="yaml-input">Worker 声明配置（直连 https://api.wgx-ai.com/v1/validate-manifest）</label>
       <textarea id="yaml-input" rows="9">${defaultYaml}</textarea>
       <div class="controls-row">
@@ -499,14 +571,20 @@ workers:
       <h2>2. 三级 LLM 智能回退策略模拟（FTTx ODN 架构）</h2>
       <div class="grid-2">
         <div>
-          <label for="cloud-state">云端 DeepSeek API 状态</label>
+          <label for="cloud-state">
+            云端 DeepSeek API 状态
+            <button type="button" class="wgx-toggletip-btn" data-toggletip data-tooltip="Tier 1 主路径：网络健康且响应正常时调用云端大模型处理复杂规范推理与语义路由。">?</button>
+          </label>
           <select id="cloud-state">
             <option value="ok">正常在线 (&lt; 800ms)</option>
             <option value="timeout">弱网 / 超时不可达</option>
           </select>
         </div>
         <div>
-          <label for="local-state">本地 Ollama 节点状态</label>
+          <label for="local-state">
+            本地 Ollama 节点状态
+            <button type="button" class="wgx-toggletip-btn" data-toggletip data-tooltip="Tier 2 回退路径：云端超时不可用时自动切换至内网 OpenAI 兼容本地推理；若同样离线则降级为 Tier 3 确定性 JSON 规则引擎。">?</button>
+          </label>
           <select id="local-state">
             <option value="ok">本地服务就绪</option>
             <option value="down">离线 / 未启动</option>
@@ -531,6 +609,7 @@ workers:
   </main>
   <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Lab · lab.wgx-ai.com</span><span>API: <a href="https://api.wgx-ai.com">api.wgx-ai.com</a></span></div></footer>
   <script defer src="/assets/nav.js"></script>
+  <script defer src="/assets/wgx-ui.js?v=2"></script>
   <script defer src="/assets/lab.js"></script>
 </body>
 </html>`;
@@ -613,7 +692,7 @@ async function handleStatus(request, url, env) {
       <td><a class="status-link" href="${c.url}">${c.name}</a></td>
       <td><code>${c.url.replace("https://", "")}</code></td>
       <td class="${c.ok ? "status-ok" : "status-err"}">${c.ok ? "正常" : "异常"} (${c.status || "ERR"})</td>
-      <td>${c.latencyMs} ms</td>
+      <td><span data-number-flow data-value="${c.latencyMs}" data-suffix=" ms" data-service-url="${c.url}">${c.latencyMs} ms</span></td>
     </tr>`
     )
     .join("");
@@ -625,12 +704,16 @@ async function handleStatus(request, url, env) {
   <meta name="color-scheme" content="light dark" />
   <title>WGX.AI 服务状态监控 | status.wgx-ai.com</title>
   <link rel="stylesheet" href="/assets/shell.css" />
+  <link rel="stylesheet" href="/assets/wgx-ui.css?v=2" />
 </head>
 <body>
   ${renderNav("status")}
   <main class="page-main">
     <h1>WGX.AI 基础设施服务状态</h1>
     <p class="lead-muted">检测时间（UTC）：${new Date().toISOString()} · 总体状态：${allOk ? "全部运行正常" : "存在待部署或异常端点"} · <a class="status-link" href="/status.json">JSON 输出</a></p>
+    <div class="controls-row">
+      <button type="button" class="btn" id="refresh-status-btn">重新探测实时延迟</button>
+    </div>
     <section class="panel">
       <table>
         <caption>WGX.AI 各子域名实时探测结果</caption>
@@ -643,6 +726,8 @@ async function handleStatus(request, url, env) {
   </main>
   <footer class="site-footer"><div class="footer-inner"><span>WGX.AI Status · status.wgx-ai.com</span><span>Cloudflare Workers 实时探测</span></div></footer>
   <script defer src="/assets/nav.js"></script>
+  <script defer src="/assets/wgx-ui.js?v=2"></script>
+  <script defer src="/assets/status.js"></script>
 </body>
 </html>`;
   return new Response(html, {

@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="/assets/wgx-ui.css" />
   <style>
     :root {
       --bg: #f8fafc;
@@ -87,12 +88,17 @@
     .footer-inner a { color: var(--text); text-decoration: none; }
   </style>
 </head>
-<body>
+<body data-wgx-cmdk>
   <a href="#main-content" class="skip-link">跳至研究列表</a>
   <header class="site-header" id="site-header">
     <div class="header-inner" id="header-inner">
       <a class="site-logo" href="https://wgx-ai.com">WGX.AI</a>
-      <nav aria-label="Primary">
+      <div class="wgx-header-actions">
+        <button type="button" class="cmdk-trigger-btn" data-cmdk-trigger aria-label="打开全站快捷搜索 (⌘K)">
+          <span>搜索</span>
+          <kbd class="cmdk-trigger-kbd">⌘K</kbd>
+        </button>
+        <nav aria-label="Primary">
         <button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu">菜单</button>
         <ul id="site-menu" class="site-menu" popover="auto">
           <li><a href="https://wgx-ai.com">主页与博客</a></li>
@@ -103,6 +109,7 @@
           <li><a href="https://status.wgx-ai.com">服务状态</a></li>
         </ul>
       </nav>
+      </div>
     </div>
   </header>
 
@@ -110,12 +117,32 @@
     <section class="masthead">
       <h1>WGX.AI 科研与论文主页</h1>
       <p>记录可信智能体系统、动态网络安全欺骗防御以及生理信号分析领域的在研课题与技术手稿。所有项目均如实标注当前所处阶段。</p>
+      <div class="wgx-metrics-strip" aria-label="科研指标概览">
+        <div class="wgx-metric-item">
+          <span class="wgx-metric-value" data-number-flow data-prefix="v" data-value="13">v13</span>
+          <span class="wgx-metric-label">PPG 手稿内部迭代版</span>
+        </div>
+        <div class="wgx-metric-item">
+          <span class="wgx-metric-value" data-number-flow data-value="2">2</span>
+          <span class="wgx-metric-label">项核心在研课题</span>
+        </div>
+        <div class="wgx-metric-item">
+          <span class="wgx-metric-value" data-number-flow data-value="83">83</span>
+          <span class="wgx-metric-label">个中法双语电信术语</span>
+        </div>
+      </div>
     </section>
 
-    <section class="paper-section">
+    <section class="paper-section" id="paper-ppg">
       <h2>ECG-Referenced Peak Substitution and Abstention for PPG Screening</h2>
       <p class="paper-meta">状态：研究手稿整理阶段（v13 内部定稿版） · 方向：生物医学信号处理与可信拒识</p>
-      <p>针对可穿戴光电容积脉搏波（PPG）在运动伪影和低信噪比窗口下易产生误报的问题，研究在参考心电（ECG）峰值替换框架下引入可控拒识（Abstention）策略，避免在不可靠片段上强行输出确定性分类。</p>
+      <p>
+        针对可穿戴
+        <button type="button" class="wgx-term-chip" data-tooltip="Photoplethysmography（光电容积脉搏波）：通过光学传感器测量皮下血流容积变化，常用于手表/手环心率与房颤筛查。">PPG</button>
+        在运动伪影和低信噪比窗口下易产生误报的问题，研究在参考
+        <button type="button" class="wgx-term-chip" data-tooltip="Electrocardiogram（心电图）：以电信号直接反映心脏电生理活动，在混合评估中常作为峰值位置与节律基准。">ECG</button>
+        峰值替换框架下引入可控拒识（<button type="button" class="wgx-term-chip" data-tooltip="Abstention（可信拒识）：当样本不确定性过高或信号质量不达标时主动输出“暂不判断”，避免强行给出高风险误诊。">Abstention</button>）策略，避免在不可靠片段上强行输出确定性分类。
+      </p>
       <div class="action-row">
         <button type="button" class="copy-btn" data-copy-target="bib-ppg">复制 BibTeX 引用</button>
         <a class="link-inline" href="https://wgx-ai.com/blog/ppg-ecg-peak-substitution-abstention">阅读原理笔记</a>
@@ -129,10 +156,14 @@
 }</code></pre>
     </section>
 
-    <section class="paper-section">
+    <section class="paper-section" id="paper-acd">
       <h2>Agentic-Cyber-Deception: Evidence-Guided and Risk-Aware Dynamic Cyber Deception</h2>
       <p class="paper-meta">状态：科研立项与文献调研阶段 · 单位：中南民族大学 · 指导教师：王俊</p>
-      <p>聚焦部分可观测网络环境中的可信智能体主动防御问题，探索如何在状态观测成本、误导收益与业务风险之间建立动态权衡机制。当前处于学术界与产业界调研及预实验设计阶段，尚未开展正式实验定论。</p>
+      <p>
+        聚焦
+        <button type="button" class="wgx-term-chip" data-tooltip="Partially Observable（部分可观测）：防御方无法掌握攻击者的全部真实意图与隐藏状态，只能依据有限日志与告警证据更新信念。">部分可观测</button>
+        网络环境中的可信智能体主动防御问题，探索如何在状态观测成本、误导收益与业务风险之间建立动态权衡机制。当前处于学术界与产业界调研及预实验设计阶段，尚未开展正式实验定论。
+      </p>
       <div class="action-row">
         <button type="button" class="copy-btn" data-copy-target="bib-acd">复制立项引用模板</button>
         <a class="link-inline" href="https://github.com/spikeWX" rel="noopener noreferrer">GitHub 主页</a>
@@ -165,5 +196,6 @@
   </footer>
 
   <script defer src="/research.js"></script>
+  <script defer src="/assets/wgx-ui.js"></script>
 </body>
 </html>

@@ -26,16 +26,22 @@ const {
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="/assets/wgx-ui.css" />
   {loadKatex && (
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   )}
 </head>
-<body>
+<body data-wgx-cmdk>
   <a href="#main-content" class="skip-link">跳至正文</a>
   <header class="site-header" id="site-header">
     <div class="header-inner" id="header-inner">
       <a class="site-logo" href="/">WGX.AI</a>
-      <nav class="site-nav" aria-label="Primary">
+      <div class="wgx-header-actions">
+        <button type="button" class="cmdk-trigger-btn" data-cmdk-trigger aria-label="打开全站快捷搜索 (⌘K)">
+          <span>搜索</span>
+          <kbd class="cmdk-trigger-kbd">⌘K</kbd>
+        </button>
+        <nav class="site-nav" aria-label="Primary">
         <button
           class="menu-button"
           type="button"
@@ -54,6 +60,7 @@ const {
           <li><a href="https://status.wgx-ai.com">服务状态</a></li>
         </ul>
       </nav>
+      </div>
     </div>
   </header>
 
@@ -75,5 +82,6 @@ const {
   </footer>
 
   <script type="module" src="/nav.js"></script>
+  <script defer src="/assets/wgx-ui.js"></script>
 </body>
 </html>

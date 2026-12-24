@@ -320,6 +320,13 @@ test('workers/wgx-edge runtime enforces strict CORS, security headers, size/type
   const labRes = await worker.fetch(new Request('https://lab.wgx-ai.com/'));
   assert.equal(labRes.status, 200);
   const labCsp = labRes.headers.get('Content-Security-Policy') || '';
-  assert.doesNotMatch(labCsp, /unsafe-inline/);
+  assert.doesNotMatch(labCsp, /script-src[^;]*unsafe-inline/);
   assert.match(labCsp, /script-src 'self'/);
+
+  const uiJsRes = await worker.fetch(new Request('https://lab.wgx-ai.com/assets/wgx-ui.js'));
+  assert.equal(uiJsRes.status, 200);
+  const uiCssRes = await worker.fetch(new Request('https://status.wgx-ai.com/assets/wgx-ui.css'));
+  assert.equal(uiCssRes.status, 200);
+  const statusJsRes = await worker.fetch(new Request('https://status.wgx-ai.com/assets/status.js'));
+  assert.equal(statusJsRes.status, 200);
 });

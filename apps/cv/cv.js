@@ -1,4 +1,7 @@
-document.getElementById('print-cv')?.addEventListener('click', () => window.print());
+document.getElementById('print-cv')?.addEventListener('click', () => {
+  window.WGX_UI?.toast?.info('正在打开打印 / 导出 PDF 对话框');
+  window.print();
+});
 
 const header = document.getElementById('site-header');
 const inner = document.getElementById('header-inner');
